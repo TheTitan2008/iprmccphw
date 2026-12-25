@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!server.py
+!tools.py
+!stats.json
+!requirements.txt
+!schedule.json

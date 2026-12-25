@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--vscode-editor-background);
+        color: var(--vscode-editor-foreground);
+        font:
+          16px/1.45 "Segoe UI",
+          Arial,
+          sans-serif;
+        margin: 0 auto;
+        max-width: 980px;
+        padding: 0 28px;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      header {
+        padding: 19px 0 15px;
+        border-bottom: 1px solid #85858550;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+      }
+      header span {
+        margin-left: auto;
+        font: 14px monospace;
+        color: #94baed;
+      }
+      main {
+        flex: 1;
+        overflow: auto;
+        padding: 0 12px 0 0;
+        scrollbar-width: thin;
+      }
+      .question {
+        background: #1d4163;
+        color: #f5faff;
+        margin: 22px 0 20px auto;
+        border-radius: 14px 14px 2px 14px;
+        width: fit-content;
+        padding: 12px 18px;
+        max-width: 87%;
+        font-size: 17px;
+      }
+      article {
+        margin: 0 0 24px;
+      }
+      p {
+        margin: 8px 0;
+        white-space: pre-line;
+      }
+      article p:first-of-type {
+        font-weight: 600;
+        font-size: 17px;
+      }
+      .meta {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: #66cfb2;
+        font-size: 15px;
+        margin-bottom: 11px;
+        font-weight: 600;
+      }
+      code {
+        color: #b0cfff;
+        font-weight: 400;
+        font-size: 14px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font:
+          15px/1.36 "Segoe UI",
+          Arial,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        margin: 12px 0 14px;
+      }
+      th,
+      td {
+        padding: 4px 14px;
+        text-align: right;
+        border-bottom: 1px solid #80808042;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      th {
+        color: #a8cfff;
+        background: #47739728;
+      }
+      tr:nth-child(even) {
+        background: #8888880b;
+      }
+      form {
+        border: 1px solid #676e7c;
+        border-radius: 10px;
+        margin: 9px 0 18px;
+        padding: 8px;
+        display: flex;
+        gap: 10px;
+      }
+      input {
+        padding: 6px 10px;
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        font: inherit;
+        color: inherit;
+        outline: none;
+      }
+      button {
+        padding: 9px 17px;
+        border: none;
+        border-radius: 6px;
+        font-size: 15px;
+        background: #1966aa;
+        color: white;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Статистика ВШЭ</h1>
+      <span>Qwen3-1.7B　·　MCP / hse</span>
+    </header>
+    <main></main>
+    <form>
+      <input
+        placeholder="Спроси про экзамены, коллоквиумы или рейтинг ПМИ"
+        required
+        autocomplete="off"
+      /><button>Отправить ↑</button>
+    </form>
+    <script>
+      const vscode = acquireVsCodeApi()
+      const main = document.querySelector("main"),
+        input = document.querySelector("input"),
+        btn = document.querySelector("button")
+      let article, question
+      function add(parent, tag, text, cls = "") {
+        const e = document.createElement(tag)
+        e.className = cls
+        e.textContent = text
+        parent.appendChild(e)
+        return e
+      }
+      function render(text) {
+        for (const block of text.split(/\n\n+/)) {
+          if (!block.startsWith("|")) {
+            add(article, "p", block.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1"))
+            continue
+          }
+          const table = add(article, "table", "")
+          block.split("\n").forEach((row, i) => {
+            if (i === 1) return
+            const tr = add(table, "tr", "")
+            for (const val of row.split("|").slice(1, -1)) {
+              add(
+                tr,
+                i === 0 ? "th" : "td",
+                val.trim().replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1"),
+              )
+            }
+          })
+        }
+      }
+      document.querySelector("form").onsubmit = (e) => {
+        e.preventDefault()
+        if (!input.value.trim() || btn.disabled) return
+        question = add(main, "div", input.value, "question")
+        article = add(main, "article", "Запрос отправлен…")
+        btn.disabled = true
+        vscode.postMessage({ question: input.value })
+        input.value = ""
+        main.scrollTop = main.scrollHeight
+      }
+      window.onmessage = (e) => {
+        const data = e.data
+        if (data.progress) {
+          article.textContent = data.progress + "…"
+          return
+        }
+        article.textContent = ""
+        if (data.error) add(article, "p", data.error)
+        else {
+          const meta = add(article, "div", "MCP  ·  " + data.server, "meta")
+          add(
+            meta,
+            "code",
+            "hse(" +
+              Object.entries(data.args)
+                .map(([k, x]) => k + "=" + x)
+                .join(", ") +
+              ")",
+          )
+          render(data.text)
+        }
+        btn.disabled = false
+        input.focus()
+        question.scrollIntoView({ block: "start" })
+      }
+    </script>
+  </body>
+</html>
